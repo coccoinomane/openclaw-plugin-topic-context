@@ -1,0 +1,30 @@
+{
+  "id": "topic-context",
+  "name": "Topic Context",
+  "description": "Loads mapped topic/channel context files into agent turns and defers status notices until after the turn.",
+  "version": "0.1.0",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "workspaceDir": {
+        "type": "string",
+        "description": "Override the workspace directory that contains topics/topic-map.json. Defaults to the active agent workspace."
+      },
+      "statusMessages": {
+        "type": "string",
+        "enum": ["off", "after_message_sent"],
+        "default": "after_message_sent",
+        "description": "When to send topic-context status notices. after_message_sent uses direct channel APIs after the normal outbound reply has left the transcript-critical path."
+      },
+      "loadedMessageTemplate": {
+        "type": "string",
+        "default": "📂 Context loaded: \"{name}\" ({file})",
+        "description": "Template for the context-loaded status notice. Supports {name}, {file}, and {path}."
+      }
+    }
+  }
+}
