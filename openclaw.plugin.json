@@ -2,11 +2,13 @@
   "id": "topic-context",
   "name": "Topic Context",
   "description": "Loads mapped topic/channel context files into agent turns and defers status notices until after the turn.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "activation": {
     "onStartup": true
   },
-  "skills": ["skills"],
+  "skills": [
+    "skills"
+  ],
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -17,7 +19,10 @@
       },
       "statusMessages": {
         "type": "string",
-        "enum": ["off", "after_message_sent"],
+        "enum": [
+          "off",
+          "after_message_sent"
+        ],
         "default": "after_message_sent",
         "description": "When to send topic-context status notices. after_message_sent uses direct channel APIs after the normal outbound reply has left the transcript-critical path."
       },

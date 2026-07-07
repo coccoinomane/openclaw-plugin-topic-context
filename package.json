@@ -1,6 +1,6 @@
 {
   "name": "openclaw-plugin-topic-context",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Inject channel/topic context files into OpenClaw agent turns without bootstrap delivery races.",
   "license": "MIT",
   "type": "module",
