@@ -1,6 +1,6 @@
 # OpenClaw Topic Context Plugin
 
-Automatically provide context to OpenClaw that is specific to the current Telegram tipoc or Discord channel. The plugin is most useful when one OpenClaw agent serves many Telegram topics or Discord channels/threads and each conversation needs a small, durable context file loaded automatically.
+Automatically provide context to OpenClaw that is specific to the current Telegram topic or Discord channel that you are writing in. The plugin is most useful when one OpenClaw agent serves many Telegram topics or Discord channels/threads and each conversation needs a small, durable context file loaded automatically.
 
 ## Features
 
