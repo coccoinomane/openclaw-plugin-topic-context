@@ -1,8 +1,6 @@
 # OpenClaw Topic Context Plugin
 
-Inject mapped topic/channel context files into OpenClaw agent turns without sending bootstrap-time status messages that can race with transcript creation.
-
-The plugin is useful when one OpenClaw agent serves many Telegram topics or Discord channels/threads and each conversation needs a small, durable context file loaded automatically.
+Automatically provide context to OpenClaw that is specific to the current Telegram tipoc or Discord channel. The plugin is most useful when one OpenClaw agent serves many Telegram topics or Discord channels/threads and each conversation needs a small, durable context file loaded automatically.
 
 ## Features
 
@@ -11,20 +9,7 @@ The plugin is useful when one OpenClaw agent serves many Telegram topics or Disc
 - Supports Discord channels and threads.
 - For Discord threads, loads parent-channel context first and thread-specific context second when both are mapped.
 - Supports one file (`file`) or ordered multiple files (`files`) per topic map entry.
-- Deduplicates files when parent and thread mappings overlap.
 - Sends optional status notices with direct Telegram/Discord APIs after the normal outbound message is sent, keeping notices out of the agent transcript.
-- Clears the per-topic notice marker on `/new` or `/reset` via `before_reset`.
-
-## Why status notices are deferred
-
-The old hook-style approach sent feedback during bootstrap. On Discord threads this could modify delivery/session state while the first prompt was still being built, causing races such as session-file-change errors.
-
-This plugin separates the two phases:
-
-1. `before_prompt_build` injects context only.
-2. `message_sent` sends feedback notices directly through the provider API after the normal reply has left the transcript-critical path.
-
-Because notices are sent by the plugin runtime rather than by the agent through the `message` tool, they do not become assistant turns in the transcript.
 
 ## Installation
 
@@ -191,6 +176,17 @@ The plugin respects `channels.telegram.accounts[accountId].apiRoot` or `channels
 - Discord thread inherits no parent context:
   - Ensure the Discord bot token is configured so the plugin can call `GET /channels/{threadId}`.
   - Alternatively map the thread id directly.
+
+## Why status notices are deferred
+
+The old hook-style approach sent feedback during bootstrap. On Discord threads this could modify delivery/session state while the first prompt was still being built, causing races such as session-file-change errors.
+
+This plugin separates the two phases:
+
+1. `before_prompt_build` injects context only.
+2. `message_sent` sends feedback notices directly through the provider API after the normal reply has left the transcript-critical path.
+
+Because notices are sent by the plugin runtime rather than by the agent through the `message` tool, they do not become assistant turns in the transcript.
 
 ## Development checks
 
