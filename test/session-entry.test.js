@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createSessionEntryReader } from "../session-entry.js";
 
 test("session entry reader prefers hook-provided identity", async () => {
@@ -52,6 +55,28 @@ test("session entry reader falls back only when the host has no helper", async (
 
   assert.deepEqual(result, { entry: { lastAccountId: "legacy" }, source: "legacy" });
   assert.equal(legacyCalls, 1);
+});
+
+test("legacy compatibility reads a nonempty sessions.json fixture on a host without the helper", async () => {
+  const stateDir = mkdtempSync(join(tmpdir(), "topic-context-legacy-"));
+  const sessionKey = "agent:main:telegram:group:-100:topic:5";
+  const sessionsDir = join(stateDir, "agents", "main", "sessions");
+  mkdirSync(sessionsDir, { recursive: true });
+  writeFileSync(join(sessionsDir, "sessions.json"), JSON.stringify({ sessions: { [sessionKey]: { lastAccountId: "legacy" } } }));
+  const previousStateDir = process.env.OPENCLAW_STATE_DIR;
+  delete process.env.OPENCLAW_STATE_DIR;
+  const previousHome = process.env.OPENCLAW_HOME;
+  process.env.OPENCLAW_HOME = stateDir;
+  try {
+    const result = await createSessionEntryReader({ loadRuntime: async () => null }).read({ sessionKey, ctx: {} });
+    assert.deepEqual(result, { entry: { lastAccountId: "legacy" }, source: "legacy" });
+  } finally {
+    if (previousStateDir === undefined) delete process.env.OPENCLAW_STATE_DIR;
+    else process.env.OPENCLAW_STATE_DIR = previousStateDir;
+    if (previousHome === undefined) delete process.env.OPENCLAW_HOME;
+    else process.env.OPENCLAW_HOME = previousHome;
+    rmSync(stateDir, { recursive: true, force: true });
+  }
 });
 
 test("session entry reader does not use legacy files after a canonical error", async () => {
