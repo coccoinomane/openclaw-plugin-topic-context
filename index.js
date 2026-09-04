@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { sessionEntryReader } from "./session-entry.js";
+import { selectQueuedSessionKeys } from "./notice-correlation.js";
 
 const PLUGIN_ID = "topic-context";
 const DEFAULT_STATUS_MESSAGES = "after_message_sent";
@@ -34,7 +36,7 @@ function resolveHomePath(value) {
 }
 
 function resolveOpenClawHome() {
-  return resolveHomePath(process.env.OPENCLAW_HOME || join(homedir(), ".openclaw"));
+  return resolveHomePath(process.env.OPENCLAW_STATE_DIR || process.env.OPENCLAW_HOME || join(homedir(), ".openclaw"));
 }
 
 function resolveWorkspaceDir(api, ctx) {
@@ -69,33 +71,6 @@ function extractTelegramIds(sessionKey) {
   return groupMatch ? { groupId: groupMatch[1], topicId } : null;
 }
 
-function extractAgentId(sessionKey, ctx = {}) {
-  if (typeof ctx.agentId === "string" && ctx.agentId.trim()) return ctx.agentId.trim();
-  const match = String(sessionKey || "").match(/^agent:([^:]+):/);
-  return match ? match[1] : "main";
-}
-
-function resolveSessionStorePath(cfg, agentId) {
-  const safeAgentId = String(agentId || "main").trim().toLowerCase() || "main";
-  const store = typeof cfg?.session?.store === "string" ? cfg.session.store.trim() : "";
-  if (!store) return join(resolveOpenClawHome(), "agents", safeAgentId, "sessions", "sessions.json");
-  return resolve(resolveHomePath(store.replaceAll("{agentId}", safeAgentId)));
-}
-
-function readSessionEntry(cfg, sessionKey, ctx = {}) {
-  if (ctx?.sessionEntry && typeof ctx.sessionEntry === "object") return ctx.sessionEntry;
-  const storePath = resolveSessionStorePath(cfg, extractAgentId(sessionKey, ctx));
-  try {
-    if (!existsSync(storePath)) return null;
-    const store = JSON.parse(readFileSync(storePath, "utf8"));
-    const entry = store?.[sessionKey];
-    return entry && typeof entry === "object" ? entry : null;
-  } catch (err) {
-    console.error(`[${PLUGIN_ID}] failed to read session store for account resolution: ${String(err)}`);
-    return null;
-  }
-}
-
 function resolveAccountEntry(accounts, accountId) {
   if (!accounts || typeof accounts !== "object") return null;
   const normalized = normalizeAccountId(accountId);
@@ -104,8 +79,8 @@ function resolveAccountEntry(accounts, accountId) {
   return key ? accounts[key] : null;
 }
 
-function resolveChannelAccountId({ channel, cfg, ctx, sessionKey }) {
-  const sessionEntry = readSessionEntry(cfg, sessionKey, ctx);
+async function resolveChannelAccountId({ channel, cfg, ctx, sessionKey }) {
+  const { entry: sessionEntry } = await sessionEntryReader.read({ cfg, sessionKey, ctx });
   const channelConfig = cfg?.channels?.[channel] || {};
   const accounts = channelConfig.accounts;
   const configuredDefault = firstString(channelConfig.defaultAccount);
@@ -406,12 +381,13 @@ function getDiscordNoticeTargetKey(accountId, channelId) {
 function getTelegramNoticeTargetKeys(accountId, groupId, topicId) {
   if (!groupId) return [];
   const normalized = normalizeAccountId(accountId);
-  const keys = [`telegram:${normalized}:chat:${groupId}`];
+  const keys = [];
   if (topicId) keys.push(`telegram:${normalized}:chat:${groupId}:topic:${topicId}`);
+  keys.push(`telegram:${normalized}:chat:${groupId}`);
   return keys;
 }
 
-function getSessionNoticeTargetKeys({ sessionKey, cfg, ctx, accountId }) {
+async function getSessionNoticeTargetKeys({ sessionKey, cfg, ctx, accountId }) {
   const telegram = extractTelegramIds(sessionKey);
   if (telegram?.groupId) {
     const keys = new Set(getTelegramNoticeTargetKeys(accountId, telegram.groupId, telegram.topicId));
@@ -420,7 +396,7 @@ function getSessionNoticeTargetKeys({ sessionKey, cfg, ctx, accountId }) {
   }
 
   const discord = extractDiscordIds(sessionKey);
-  const sessionEntry = readSessionEntry(cfg, sessionKey, ctx);
+  const { entry: sessionEntry } = await sessionEntryReader.read({ cfg, sessionKey, ctx });
   const keys = new Set();
   const fromSessionKey = getDiscordNoticeTargetKey(accountId, discord?.channelId);
   if (fromSessionKey) keys.add(fromSessionKey);
@@ -454,7 +430,7 @@ function getMessageSentNoticeTargetKeys(event, ctx) {
     return key ? [key] : [];
   }
   if (channel === "telegram") {
-    const threadId = firstString(event?.threadId, ctx?.threadId);
+    const threadId = firstString(ctx?.threadId, event?.metadata?.threadId);
     const keys = new Set(getTelegramNoticeTargetKeys(accountId, targetId, threadId));
     if (threadId) keys.add(`telegram:${accountId}:topic:${threadId}`);
     return [...keys];
@@ -462,16 +438,13 @@ function getMessageSentNoticeTargetKeys(event, ctx) {
   return [];
 }
 
-function resolveQueuedSessionKeys(event, ctx) {
-  const sessionKeys = new Set();
+async function resolveQueuedSessionKeys(event, ctx) {
   const directSessionKey = firstString(ctx?.sessionKey, event?.sessionKey);
-  if (directSessionKey) sessionKeys.add(directSessionKey);
-  for (const key of getMessageSentNoticeTargetKeys(event, ctx)) {
-    const mapped = pendingSessionKeysByNoticeTarget.get(key);
-    if (!mapped) continue;
-    for (const sessionKey of mapped) sessionKeys.add(sessionKey);
-  }
-  return [...sessionKeys];
+  return selectQueuedSessionKeys({
+    directSessionKey,
+    targetKeys: getMessageSentNoticeTargetKeys(event, ctx),
+    pendingByTarget: pendingSessionKeysByNoticeTarget,
+  });
 }
 
 async function injectTopicContext(api, event, ctx) {
@@ -480,7 +453,7 @@ async function injectTopicContext(api, event, ctx) {
 
   const telegram = extractTelegramIds(sessionKey);
   const discord = extractDiscordIds(sessionKey);
-  const lookupId = telegram?.topicId || discord?.channelId || null;
+  const lookupId = telegram?.topicId || telegram?.groupId || discord?.channelId || null;
   if (!lookupId) return undefined;
 
   const workspaceDir = resolveWorkspaceDir(api, ctx);
@@ -495,9 +468,9 @@ async function injectTopicContext(api, event, ctx) {
   }
 
   const accountId = telegram?.groupId
-    ? resolveChannelAccountId({ channel: "telegram", cfg, ctx, sessionKey })
+    ? await resolveChannelAccountId({ channel: "telegram", cfg, ctx, sessionKey })
     : discord?.channelId
-      ? resolveChannelAccountId({ channel: "discord", cfg, ctx, sessionKey })
+      ? await resolveChannelAccountId({ channel: "discord", cfg, ctx, sessionKey })
       : "default";
 
   const { entries, isDiscordThread } = await resolveEntriesToInject({
@@ -549,7 +522,7 @@ async function injectTopicContext(api, event, ctx) {
     }
   }
   queueNotices(sessionKey, notices);
-  addNoticeTargetMapping(sessionKey, getSessionNoticeTargetKeys({ sessionKey, cfg, ctx, accountId }));
+  addNoticeTargetMapping(sessionKey, await getSessionNoticeTargetKeys({ sessionKey, cfg, ctx, accountId }));
 
   if (loadedEntries.length === 0) return undefined;
   return { prependSystemContext: buildContextBlock(loadedEntries) };
@@ -579,7 +552,7 @@ async function sendQueuedNotices(api, ctx, { requireSuccess = false } = {}) {
   const discord = extractDiscordIds(sessionKey);
   try {
     if (telegram?.groupId) {
-      const accountId = resolveChannelAccountId({ channel: "telegram", cfg, ctx, sessionKey });
+      const accountId = await resolveChannelAccountId({ channel: "telegram", cfg, ctx, sessionKey });
       for (const message of notices) {
         await sendTelegramMessage({ cfg, accountId, chatId: telegram.groupId, threadId: telegram.topicId, message });
       }
@@ -588,7 +561,7 @@ async function sendQueuedNotices(api, ctx, { requireSuccess = false } = {}) {
       return;
     }
     if (discord?.channelId) {
-      const accountId = resolveChannelAccountId({ channel: "discord", cfg, ctx, sessionKey });
+      const accountId = await resolveChannelAccountId({ channel: "discord", cfg, ctx, sessionKey });
       for (const message of notices) {
         await sendDiscordMessage({ cfg, accountId, channelId: discord.channelId, message });
       }
@@ -614,7 +587,7 @@ export default definePluginEntry({
     });
     api.on("message_sent", async (event, ctx) => {
       if (getStatusMode(api) !== "after_message_sent") return;
-      const sessionKeys = resolveQueuedSessionKeys(event, ctx);
+      const sessionKeys = await resolveQueuedSessionKeys(event, ctx);
       for (const sessionKey of sessionKeys) {
         await sendQueuedNotices(api, { ...ctx, sessionKey, success: event?.success }, { requireSuccess: true });
       }

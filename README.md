@@ -93,7 +93,7 @@ Create `topics/topic-map.json` in the workspace.
 
 Keys can be:
 
-- Telegram topic ids.
+- Telegram topic ids or chat ids for plain Telegram groups.
 - Discord channel ids.
 - Discord thread ids.
 
