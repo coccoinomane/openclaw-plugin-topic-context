@@ -4,25 +4,27 @@
 
 ## Connect groups and chats
 
-Create `topics/acme.md` in the agent's workspace:
+Create `topics/car.md` in the agent's workspace:
 
 ```markdown
-# Acme
+# Car
 
-The homepage draft is due Friday. Maya reviews it before we send it.
+Last service: 45,000 km. Service interval: 15,000 km.
+Current mileage: 60,500 km.
+I usually take the car to Oak Street Motors on Friday mornings.
 ```
 
-Create `topics/topic-map.json` or merge the entries you need into the existing map. The first entry below is enough for the README example. The other entries show how to add a draft to one chat and share the Acme brief with Discord and Telegram.
+Create `topics/topic-map.json` or merge the entries you need into the existing map. The first entry below is enough for the README example. The other entries show how to add a repair estimate to one chat and share the car notes with Discord and Telegram.
 
 ```json
 {
-  "custom-group:Acme": { "file": "topics/acme.md" },
+  "custom-group:Car": { "file": "topics/car.md" },
   "session:agent:main:dashboard:9b8a54e5-3351-4b1f-92b0-086dbdbc581a": {
-    "name": "Draft",
-    "file": "topics/homepage-draft.md"
+    "name": "Repair estimate",
+    "file": "topics/repair-estimate.md"
   },
-  "123456789012345678": { "name": "Acme", "file": "topics/acme.md" },
-  "42": { "name": "Acme", "file": "topics/acme.md" }
+  "123456789012345678": { "name": "Car", "file": "topics/car.md" },
+  "42": { "name": "Car", "file": "topics/car.md" }
 }
 ```
 
@@ -41,8 +43,8 @@ Use `files` instead of `file` to combine a shared report format with a client br
 
 ```json
 {
-  "custom-group:Acme": {
-    "files": ["topics/weekly-update.md", "topics/acme.md"]
+  "custom-group:Maple Street Bakery": {
+    "files": ["topics/weekly-update.md", "topics/maple-street-bakery.md"]
   }
 }
 ```
