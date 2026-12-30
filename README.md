@@ -1,8 +1,26 @@
 # Topic Context for OpenClaw
 
-Topic Context lets you give each Discord channel or topic in a Telegram group its own set of notes. The same OpenClaw agent can help you plan a family trip or prepare for a client meeting without you having to explain the background every time you switch conversations.
+Topic Context loads Markdown notes for Control UI custom groups and chats, Discord channels and threads, and Telegram conversations. The same OpenClaw agent can help you plan a family trip or prepare for a client meeting without you having to explain the background every time you switch conversations.
 
 In `#car`, for example, you could ask **“Check whether my car is due for a service. If it is, book a Friday morning appointment with my usual mechanic.”** OpenClaw gets the mileage, service history and garage details from your notes. With access to your calendar and email, it can find a free morning and contact the garage.
+
+## Use a custom group or a single chat
+
+In the Control UI, create a custom group named **Sales**. Put shared notes in `topics/sales.md` and add the first entry below to `topics/topic-map.json`. The second entry adds a brief for just one chat. Replace the sample session key with the full key from OpenClaw, not the chat title or session ID.
+
+```json
+{
+  "custom-group:Sales": { "file": "topics/sales.md" },
+  "session:agent:main:dashboard:9b8a54e5-3351-4b1f-92b0-086dbdbc581a": {
+    "name": "Proposal",
+    "file": "topics/proposal.md"
+  }
+}
+```
+
+The plugin reads the current group on each turn. The name must match exactly, including case. If you rename the group, update the key in the map. Group notes load first, followed by chat notes. A file listed twice loads once. Moving the chat changes the group notes on its next turn. Its own notes stay attached even outside a group. Moving a chat does not erase its history.
+
+Only dashboard sessions use these two key formats. A Discord thread filed under **Sales** still uses its Discord parent and thread mappings. To share notes across channels, point the entries at the same file. Check who can read each conversation before sharing a file.
 
 ## How to organize your conversations
 
@@ -59,7 +77,7 @@ Use `file` for one note or `files` for several, in reading order. Relative paths
 
 ## Installation
 
-Start with an OpenClaw agent that already answers in Discord or Telegram. Clone the plugin on the machine running the Gateway:
+Start with an OpenClaw agent that answers in the Control UI, Discord or Telegram. Clone the plugin on the machine running the Gateway:
 
 ```bash
 git clone https://github.com/coccoinomane/openclaw-plugin-topic-context.git
@@ -83,12 +101,14 @@ Restart the Gateway after adding the plugin path. Then [connect your first conve
 Set these options under `plugins.entries.topic-context.config`. All are optional.
 
 - `workspaceDir` points to the directory containing `topics/topic-map.json`. By default the plugin uses the active agent’s workspace.
-- `statusMessages` defaults to `after_message_sent`. A new session gets a notice for each file after the first reply. Set it to `off` to keep loading notes silently.
+- `statusMessages` defaults to `after_message_sent`. Discord and Telegram get a notice for each file after the first reply. The Control UI gets one combined notice after a successful turn when the set of attached files changes, including when the last file is removed. Set it to `off` to keep loading notes silently.
 - `loadedMessageTemplate` controls the notice text. The default is `📂 Context loaded: "{name}" ({file})`. You can also use `{path}` for the full file path.
 
 **Missing context?** Check that the ID matches the conversation, the map is valid JSON and the agent can read the files. For Telegram groups with topics enabled, use the topic ID, not the group’s chat ID. Topic IDs can repeat across groups, so check the map before reusing a key.
 
-**Missing notice?** The plugin reads the files on every turn but doesn’t repeat the notice every time. Check that notices are enabled and the bot can post in the conversation. The plugin sends notices directly through the provider API so they stay out of the agent’s transcript.
+**Missing notice?** The plugin reads the files on every turn but doesn’t repeat the notice every time. Check that notices are enabled and the bot can post in the conversation. On Discord and Telegram, notices go directly to the provider. In the Control UI, the plugin uses OpenClaw's session notices. These stay in the transcript but do not enter the model's context. The host must support session notices and the workspace must allow marker files in `topics/.state/`.
+
+**Prompt caching.** Notes are appended to the system instructions on every turn, before the conversation history. Editing a note leaves the earlier instructions unchanged. Actual cache reuse depends on the model provider.
 
 <details>
 <summary>Bot credentials for notices</summary>

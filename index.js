@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { dashboardEntries, dashboardNotices, isDashboard } from "./dashboard.js";
 import { sessionEntryReader } from "./session-entry.js";
 import { selectQueuedSessionKeys } from "./notice-correlation.js";
 
@@ -66,7 +67,7 @@ function extractDiscordIds(sessionKey) {
 
 function extractTelegramIds(sessionKey) {
   const raw = String(sessionKey || "");
-  const groupMatch = raw.match(/:telegram:group:(-?\d+):/);
+  const groupMatch = raw.match(/:telegram:group:(-?\d+)(?::|$)/);
   const topicId = extractTopicId(raw);
   return groupMatch ? { groupId: groupMatch[1], topicId } : null;
 }
@@ -316,7 +317,7 @@ async function resolveEntriesToInject({ topicMap, lookupId, sessionKey, discord,
 function buildContextBlock(loadedEntries) {
   const sections = [
     "# Topic / Channel Context",
-    "The following context files are attached to the current chat topic/channel/thread. Treat them as project context for this conversation.",
+    "Use these Markdown notes as project context for the current conversation.",
   ];
   for (const entry of loadedEntries) {
     for (const file of entry.files) {
@@ -350,10 +351,6 @@ function formatLoadedMessage(api, { name, file, path }) {
     path: String(path || file || ""),
   };
   return getLoadedMessageTemplate(api).replace(/\{(name|file|path)\}/g, (_match, key) => values[key] ?? "");
-}
-
-function hasVisibleNoticeTarget(sessionKey) {
-  return Boolean(extractTelegramIds(sessionKey)?.groupId || extractDiscordIds(sessionKey)?.channelId);
 }
 
 function addNoticeTargetMapping(sessionKey, targetKeys) {
@@ -447,45 +444,7 @@ async function resolveQueuedSessionKeys(event, ctx) {
   });
 }
 
-async function injectTopicContext(api, event, ctx) {
-  const sessionKey = ctx?.sessionKey || "";
-  if (!sessionKey) return undefined;
-
-  const telegram = extractTelegramIds(sessionKey);
-  const discord = extractDiscordIds(sessionKey);
-  const lookupId = telegram?.topicId || telegram?.groupId || discord?.channelId || null;
-  if (!lookupId) return undefined;
-
-  const workspaceDir = resolveWorkspaceDir(api, ctx);
-  const cfg = api.config || {};
-  const notices = [];
-  const { missing, map: topicMap, error } = readTopicMap(workspaceDir);
-  if (missing) return undefined;
-  if (error) {
-    notices.push(`⚠️ topic-context: failed to read topic-map.json: ${String(error)}`);
-    queueNotices(sessionKey, notices);
-    return undefined;
-  }
-
-  const accountId = telegram?.groupId
-    ? await resolveChannelAccountId({ channel: "telegram", cfg, ctx, sessionKey })
-    : discord?.channelId
-      ? await resolveChannelAccountId({ channel: "discord", cfg, ctx, sessionKey })
-      : "default";
-
-  const { entries, isDiscordThread } = await resolveEntriesToInject({
-    topicMap,
-    lookupId,
-    sessionKey,
-    discord,
-    cfg,
-    accountId,
-  });
-  if (entries.length === 0) {
-    queueNotices(sessionKey, notices);
-    return undefined;
-  }
-
+function loadFiles(workspaceDir, entries, notices) {
   const loadedEntries = [];
   const seenFiles = new Set();
   for (const entry of entries) {
@@ -512,20 +471,59 @@ async function injectTopicContext(api, event, ctx) {
     if (loadedFiles.length > 0) loadedEntries.push({ name: entryName, files: loadedFiles });
   }
 
-  if (loadedEntries.length > 0 && hasVisibleNoticeTarget(sessionKey)) {
-    if (isNewSession(workspaceDir, lookupId, ctx?.sessionId || "", { stickyPerTopic: isDiscordThread })) {
-      for (const entry of loadedEntries) {
-        for (const file of entry.files) {
-          notices.push(formatLoadedMessage(api, { name: entry.name, file: file.entryFile, path: file.path }));
-        }
-      }
+  return loadedEntries;
+}
+
+function loadedMessages(api, entries) {
+  return entries.flatMap(({ name, files }) => files.map(({ entryFile, path }) =>
+    formatLoadedMessage(api, { name, file: entryFile, path })));
+}
+
+async function injectTopicContext(api, ctx, dashboard) {
+  const sessionKey = ctx?.sessionKey || "";
+  const telegram = extractTelegramIds(sessionKey);
+  const discord = extractDiscordIds(sessionKey);
+  const lookupId = telegram?.topicId || telegram?.groupId || discord?.channelId;
+  const ui = isDashboard(sessionKey);
+  if (!ui && !lookupId) return;
+
+  const workspaceDir = resolveWorkspaceDir(api, ctx);
+  const { missing, map: topicMap, error } = readTopicMap(workspaceDir);
+  if (missing) return;
+  const notify = getStatusMode(api) !== "off";
+  if (error || !topicMap || typeof topicMap !== "object" || Array.isArray(topicMap)) {
+    const warning = "⚠️ topic-context: invalid topic-map.json";
+    api.logger.warn(warning);
+    if (!ui && notify) queueNotices(sessionKey, [warning]);
+    return;
+  }
+
+  const cfg = api.config || {};
+  const accountId = ui ? null : await resolveChannelAccountId({
+    channel: telegram ? "telegram" : "discord", cfg, ctx, sessionKey,
+  });
+  const { entries, isDiscordThread } = ui
+    ? { entries: await dashboardEntries(api, ctx, topicMap) }
+    : await resolveEntriesToInject({ topicMap, lookupId, sessionKey, discord, cfg, accountId });
+  const notices = [];
+  const loaded = loadFiles(workspaceDir, entries, notices);
+  if (notify && ui) {
+    const paths = loaded.flatMap((entry) => entry.files.map((file) => file.path));
+    try {
+      await dashboard.prepare(ctx, workspaceDir, paths, [...notices, ...loadedMessages(api, loaded)]);
+    } catch (error) {
+      api.logger.warn("topic-context: could not prepare dashboard notice: " + String(error));
+    }
+  } else if (notify && entries.length) {
+    if (loaded.length && isNewSession(workspaceDir, lookupId, ctx.sessionId, { stickyPerTopic: isDiscordThread })) {
+      notices.push(...loadedMessages(api, loaded));
+    }
+    if (notices.length) {
+      queueNotices(sessionKey, notices);
+      addNoticeTargetMapping(sessionKey, await getSessionNoticeTargetKeys({ sessionKey, cfg, ctx, accountId }));
     }
   }
-  queueNotices(sessionKey, notices);
-  addNoticeTargetMapping(sessionKey, await getSessionNoticeTargetKeys({ sessionKey, cfg, ctx, accountId }));
-
-  if (loadedEntries.length === 0) return undefined;
-  return { prependSystemContext: buildContextBlock(loadedEntries) };
+  if (loaded.length) return { appendSystemContext: buildContextBlock(loaded) };
 }
 
 function clearMarkerForSession(api, ctx) {
@@ -576,11 +574,15 @@ async function sendQueuedNotices(api, ctx, { requireSuccess = false } = {}) {
 export default definePluginEntry({
   id: PLUGIN_ID,
   name: "Topic Context",
-  description: "Injects mapped topic/channel context files without bootstrap delivery races.",
+  description: "Loads Markdown notes for Control UI, Discord and Telegram conversations.",
   register(api) {
-    api.on("before_prompt_build", async (event, ctx) => injectTopicContext(api, event, ctx), {
+    const dashboard = dashboardNotices(api);
+    api.on("before_prompt_build", async (_event, ctx) => injectTopicContext(api, ctx, dashboard), {
       priority: -50,
       timeoutMs: 5000,
+    });
+    api.on("agent_end", async (event, ctx) => {
+      if (isDashboard(ctx?.sessionKey)) await dashboard.flush(event, ctx);
     });
     api.on("before_reset", async (_event, ctx) => {
       clearMarkerForSession(api, ctx);

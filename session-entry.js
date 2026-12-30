@@ -56,18 +56,18 @@ export function createSessionEntryReader({ loadRuntime = loadDefaultRuntime, leg
   let runtimePromise;
   const getRuntime = async () => {
     if (!runtimePromise) runtimePromise = Promise.resolve().then(loadRuntime).then((runtime) => (
-      runtime && typeof runtime.getSessionEntry === "function" ? runtime : null
+      runtime && (runtime.getSessionEntryAsync || runtime.getSessionEntry) ? runtime : null
     )).catch((error) => ({ error }));
     return runtimePromise;
   };
 
   return {
-    async read({ cfg, sessionKey, ctx = {} }) {
+    async read({ cfg, sessionKey, ctx = {}, host }) {
       if (ctx?.sessionEntry && typeof ctx.sessionEntry === "object") {
         return { entry: ctx.sessionEntry, source: "hook" };
       }
 
-      const runtime = await getRuntime();
+      const runtime = host?.getSessionEntryAsync ? host : await getRuntime();
       if (runtime?.error) {
         logger.error?.(`[topic-context] session runtime lookup unavailable: ${String(runtime.error)}`);
         return { entry: null, source: "runtime-error" };
@@ -79,7 +79,9 @@ export function createSessionEntryReader({ loadRuntime = loadDefaultRuntime, leg
           params.storePath = runtime.resolveStorePath(cfg.session.store, { agentId, env: process.env });
         }
         try {
-          const entry = await runtime.getSessionEntry(params);
+          const entry = runtime.getSessionEntryAsync
+            ? await runtime.getSessionEntryAsync(params)
+            : await runtime.getSessionEntry(params);
           return { entry: entry && typeof entry === "object" ? entry : null, source: "canonical" };
         } catch (error) {
           logger.error?.(`[topic-context] canonical session entry lookup failed: ${String(error)}`);
