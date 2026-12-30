@@ -1,131 +1,45 @@
 # Topic Context for OpenClaw
 
-Topic Context lets you give each Discord channel or topic in a Telegram group its own set of notes. The same OpenClaw agent can help you plan a family trip or prepare for a client meeting without you having to explain the background every time you switch conversations.
+Topic Context loads the Markdown notes you choose for each custom group or chat in OpenClaw's built-in web UI. You can start a fresh chat with the same agent without having to explain the background all over again.
 
-In `#car`, for example, you could ask **“Check whether my car is due for a service. If it is, book a Friday morning appointment with my usual mechanic.”** OpenClaw gets the mileage, service history and garage details from your notes. With access to your calendar and email, it can find a free morning and contact the garage.
+Say you're planning a road trip and can't remember when you last took the car in for a service. You talked about it with OpenClaw months ago, but which chat was it? Instead of tracking it down, open a new chat in **Car** and ask **“Is the car due for a service?”**
 
-## How to organize your conversations
+![The Chats sidebar shows Car and Family. OpenClaw loads topics/car.md and tells you the car is 500 km overdue for a service.](docs/car.svg)
 
-You might set up a Discord server with `#family`, `#work`, `#cycling` and `#car`. In `#cycling`, a request for a Sunday route can take into account where you live, how far you usually ride and which roads you avoid.
+## Why use topic notes instead of relying on memory alone?
 
-On Telegram, enable topics in a group and give each recurring subject its own space. Your *Weekend plans* notes might include the kids’ ages and how far you’re willing to drive for a day out.
+- **You choose what OpenClaw already knows.** Topic Context loads your notes with every message. Even in a brand-new chat in **Car**, OpenClaw has the mileage and service interval without having to search old conversations.
+- **You can update one note from different chats.** After the service, ask OpenClaw to record the date and mileage in the group's Markdown file. In a separate chat about winter tires, ask it to add the tire size to the same file.
+- **Everyone knows where to ask.** Whether your team shares a Discord server or an OpenClaw instance, you can all ask “When is the draft due?” in the client's channel or group. OpenClaw has the same up-to-date brief no matter who asks.
 
-If you work with several clients, give each one a channel or topic. Ask **“Can you draft the Friday update?”** in any of them and OpenClaw has the right contacts, deadlines and decisions for that client.
+## Try it in a new chat
 
-## Try it with one conversation
-
-The plugin reads the Markdown files you choose on every message, even in a fresh session. It doesn’t build them from chat history. In a shared conversation, include only details you’re comfortable sharing with everyone there.
-
-Once you’ve [installed the plugin](#installation), you can ask OpenClaw to set things up using the bundled [topic-context skill](skills/topic-context/SKILL.md):
-
-> Connect this channel to a new car note. My last service was at 45,000 km. I book a service every 15,000 km and the car is now at 60,500 km. My usual garage is Oak Street Motors.
-
-If you prefer to set it up yourself, create `topics/car.md` in your agent’s workspace:
-
-```markdown
-# Car
-
-Last service at 45,000 km. Service interval of 15,000 km.
-Current mileage is 60,500 km. I prefer Friday mornings.
-My garage is Oak Street Motors (service@example.com).
-```
-
-Create `topics/topic-map.json` or add an entry to your existing map. Replace the example ID with your Discord channel ID or your Telegram forum topic ID. Keep the quotes around the ID.
-
-```json
-{
-  "123456789012345678": { "name": "Car", "file": "topics/car.md" }
-}
-```
-
-Ask “How far past my service interval am I?” in that conversation. The answer should be **500 km**. Change the mileage in the note to 61,000 km and ask again. OpenClaw should now say **1,000 km**. You don’t need to restart the Gateway.
-
-## Use the same report format for different clients
-
-Suppose you send a short report every Friday. Put your usual format in `topics/weekly-update.md` and the latest Acme decisions in `topics/acme.md`. To use both in Telegram topic `42`, add this entry to your map:
-
-```json
-{
-  "42": {
-    "name": "Acme",
-    "files": ["topics/weekly-update.md", "topics/acme.md"]
-  }
-}
-```
-
-For the next client, reuse the report format and point the second file at that client’s notes. If you change the format, edit the shared file and both clients’ next reports will use it.
-
-Use `file` for one note or `files` for several, in reading order. Relative paths start at the workspace root. Keep longer material in a folder such as `topics/acme/` and link to it from the main note. The plugin only loads mapped files automatically. It leaves unmapped conversations alone.
-
-## Installation
-
-Start with an OpenClaw agent that already answers in Discord or Telegram. Clone the plugin on the machine running the Gateway:
+On the machine running OpenClaw, install the plugin:
 
 ```bash
-git clone https://github.com/coccoinomane/openclaw-plugin-topic-context.git
+openclaw plugins install git:github.com/coccoinomane/openclaw-plugin-topic-context
 ```
 
-Merge the following into your OpenClaw configuration. Use the absolute path to the checkout and keep any existing plugin paths and entries.
+In OpenClaw's [web UI](https://docs.openclaw.ai/web/control-ui) (Control UI), open the sidebar filters and choose **Group by → Custom groups**. Create a group called **Car**, start a chat in it and ask OpenClaw:
 
-```json
-{
-  "plugins": {
-    "load": { "paths": ["/path/to/openclaw-plugin-topic-context"] },
-    "entries": { "topic-context": { "enabled": true } }
-  }
-}
-```
+> Use the `topic-context` skill to create `topics/car.md` and link it to the Car group. My last service was at 45,000 km. The car needs a service every 15,000 km and the odometer now reads 60,500 km. I usually take it to Oak Street Motors on Friday mornings.
 
-Restart the Gateway after adding the plugin path. Then [connect your first conversation](#try-it-with-one-conversation).
+Now open a **second chat** in Car and ask **“Is the car due for a service?”** You should see a 📂 notice before the answer. The service was due at 60,000 km, so you're **500 km overdue**.
 
-## Settings and troubleshooting
+Change the mileage in the note to 61,000 km and ask again. This time you're **1,000 km overdue**. You could follow up with “Draft a message to my usual garage to book a slot next week.”
 
-Set these options under `plugins.entries.topic-context.config`. All are optional.
+You don't need to restart OpenClaw. The plugin doesn't save details from chats automatically, so tell OpenClaw what to add to the note.
 
-- `workspaceDir` points to the directory containing `topics/topic-map.json`. By default the plugin uses the active agent’s workspace.
-- `statusMessages` defaults to `after_message_sent`. A new session gets a notice for each file after the first reply. Set it to `off` to keep loading notes silently.
-- `loadedMessageTemplate` controls the notice text. The default is `📂 Context loaded: "{name}" ({file})`. You can also use `{path}` for the full file path.
+## How to organize your chats
 
-**Missing context?** Check that the ID matches the conversation, the map is valid JSON and the agent can read the files. For Telegram groups with topics enabled, use the topic ID, not the group’s chat ID. Topic IDs can repeat across groups, so check the map before reusing a key.
+In a **Family** group, you might keep the kids' ages and how far you're willing to drive for a day out. Attach a holiday itinerary to just one chat so it doesn't come up every time you ask for weekend ideas.
 
-**Missing notice?** The plugin reads the files on every turn but doesn’t repeat the notice every time. Check that notices are enabled and the bot can post in the conversation. The plugin sends notices directly through the provider API so they stay out of the agent’s transcript.
+If you work with several clients, give each one a group. Ask **“Can you draft the Friday update?”** in any of them and OpenClaw can use that client's deadlines and decisions. You can share a report template across groups while keeping a separate brief for each client.
 
-<details>
-<summary>Bot credentials for notices</summary>
+## Use the same notes on Discord and Telegram
 
-### Discord
+You can link `topics/car.md` to a Discord channel or thread and a Telegram group or topic. Ask OpenClaw on Telegram to update the mileage in the note while you're at the garage. Your next chat in the Car group will use the new figure.
 
-Token lookup order:
+Only link notes you'd be comfortable sharing with everyone in the conversation.
 
-1. `channels.discord.accounts[accountId].botToken`
-2. `channels.discord.accounts[accountId].token`
-3. `channels.discord.accounts[accountId].tokenFile`
-4. `channels.discord.botToken`
-5. `channels.discord.token`
-6. `channels.discord.tokenFile`
-7. `DISCORD_BOT_TOKEN`
-
-The Discord bot needs permission to post messages in the target channel.
-
-### Telegram
-
-Token lookup order:
-
-1. `channels.telegram.accounts[accountId].botToken`
-2. `channels.telegram.accounts[accountId].tokenFile`
-3. `channels.telegram.botToken`
-4. `channels.telegram.tokenFile`
-5. `TELEGRAM_BOT_TOKEN_<ACCOUNT_ID>`
-6. `TELEGRAM_BOT_TOKEN` for the default account
-
-The plugin respects `channels.telegram.accounts[accountId].apiRoot` or `channels.telegram.apiRoot` when configured.
-
-</details>
-
-## Development
-
-```bash
-node --check index.js
-python3 -m json.tool openclaw.plugin.json >/dev/null
-node --test
-```
+[Setup guide: manual configuration, examples and troubleshooting](docs/setup.md)

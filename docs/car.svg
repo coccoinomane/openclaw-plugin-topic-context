@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" font-family="Arial, Helvetica, sans-serif">
+  <title>A service reminder in the Car group</title>
+  <desc>A chat in the Car group loads topics/car.md. OpenClaw explains that the car is 500 km overdue for a service.</desc>
+  <rect x="1" y="1" width="958" height="298" rx="16" fill="#ffffff" stroke="#cfd7df" stroke-width="2"/>
+  <path d="M17 2H253V298H17Q2 298 2 283V17Q2 2 17 2" fill="#f4f6f9"/>
+  <path d="M253 2V298" stroke="#d7dee7"/>
+  <g fill="#526479" font-size="13" font-weight="bold" letter-spacing="1.4">
+    <text x="24" y="35">Chats</text>
+    <text x="920" y="35" text-anchor="end">EXAMPLE</text>
+  </g>
+  <g fill="none" stroke="#526479" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26 70l5 5 5-5M26 198l5 5 5-5"/>
+    <path d="M32 92v71M32 220v35" stroke="#d0d8e3"/>
+  </g>
+  <rect x="44" y="92" width="192" height="38" rx="8" fill="#dce6fa"/>
+  <g font-size="19" font-weight="bold" fill="#192c41">
+    <text x="49" y="79">Car</text>
+    <text x="49" y="207">Family</text>
+    <text x="288" y="38">Next service</text>
+  </g>
+  <g font-size="17" fill="#42546a">
+    <text x="58" y="117" fill="#204a97" font-weight="bold">Next service</text>
+    <text x="58" y="161">Winter tires</text>
+    <text x="58" y="246">Weekend plans</text>
+  </g>
+  <path d="M254 58H958" stroke="#e1e6eb"/>
+  <rect x="610" y="80" width="314" height="48" rx="15" fill="#e9effc"/>
+  <text x="767" y="111" text-anchor="middle" fill="#172e50" font-size="20">Is the car due for a service?</text>
+  <g transform="translate(288 152)" stroke="#a56816" stroke-linejoin="round" stroke-width="1.5">
+    <path d="M1 17V1h8l3 3h10v13Z" fill="#f8d380"/>
+    <path d="M1 17l4-10h21l-4 10Z" fill="#ffe4a3"/>
+  </g>
+  <text x="325" y="167" fill="#465970" font-size="17">Context loaded: &quot;Car&quot; (topics/car.md)</text>
+  <text x="288" y="215" font-size="16" font-weight="bold" fill="#465970">OpenClaw</text>
+  <text x="288" y="249" font-size="20" fill="#192c41">Yes. It was due at 60,000 km. You're 500 km overdue.</text>
+</svg>

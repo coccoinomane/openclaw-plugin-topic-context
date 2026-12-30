@@ -1,8 +1,8 @@
 {
   "id": "topic-context",
   "name": "Topic Context",
-  "description": "Loads mapped topic/channel context files into agent turns and defers status notices until after the turn.",
-  "version": "0.1.3",
+  "description": "Loads Markdown for Control UI groups and chats, Discord channels and Telegram topics.",
+  "version": "0.2.0",
   "activation": {
     "onStartup": true
   },
@@ -24,7 +24,7 @@
           "after_message_sent"
         ],
         "default": "after_message_sent",
-        "description": "When to send topic-context status notices. after_message_sent uses direct channel APIs after the normal outbound reply has left the transcript-critical path."
+        "description": "Show notices when notes load in the Control UI or after delivery on Discord and Telegram. Set off for silent loading."
       },
       "loadedMessageTemplate": {
         "type": "string",
