@@ -2,7 +2,7 @@
   "id": "topic-context",
   "name": "Topic Context",
   "description": "Loads Markdown for Control UI groups and chats, Discord channels and Telegram topics.",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "activation": {
     "onStartup": true
   },
