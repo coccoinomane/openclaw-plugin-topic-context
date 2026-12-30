@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
-import { dashboardEntries, dashboardNotices, isDashboard } from "./dashboard.js";
+import { dashboardEntries, isDashboard, notifyDashboard } from "./dashboard.js";
 import { sessionEntryReader } from "./session-entry.js";
 import { selectQueuedSessionKeys } from "./notice-correlation.js";
 
@@ -479,7 +479,7 @@ function loadedMessages(api, entries) {
     formatLoadedMessage(api, { name, file: entryFile, path })));
 }
 
-async function injectTopicContext(api, ctx, dashboard) {
+async function injectTopicContext(api, ctx) {
   const sessionKey = ctx?.sessionKey || "";
   const telegram = extractTelegramIds(sessionKey);
   const discord = extractDiscordIds(sessionKey);
@@ -510,9 +510,9 @@ async function injectTopicContext(api, ctx, dashboard) {
   if (notify && ui) {
     const paths = loaded.flatMap((entry) => entry.files.map((file) => file.path));
     try {
-      await dashboard.prepare(ctx, workspaceDir, paths, [...notices, ...loadedMessages(api, loaded)]);
+      await notifyDashboard(api, ctx, workspaceDir, paths, [...notices, ...loadedMessages(api, loaded)]);
     } catch (error) {
-      api.logger.warn("topic-context: could not prepare dashboard notice: " + String(error));
+      api.logger.warn("topic-context: could not post dashboard notice: " + String(error));
     }
   } else if (notify && entries.length) {
     if (loaded.length && isNewSession(workspaceDir, lookupId, ctx.sessionId, { stickyPerTopic: isDiscordThread })) {
@@ -576,13 +576,9 @@ export default definePluginEntry({
   name: "Topic Context",
   description: "Loads Markdown notes for Control UI, Discord and Telegram conversations.",
   register(api) {
-    const dashboard = dashboardNotices(api);
-    api.on("before_prompt_build", async (_event, ctx) => injectTopicContext(api, ctx, dashboard), {
+    api.on("before_prompt_build", async (_event, ctx) => injectTopicContext(api, ctx), {
       priority: -50,
       timeoutMs: 5000,
-    });
-    api.on("agent_end", async (event, ctx) => {
-      if (isDashboard(ctx?.sessionKey)) await dashboard.flush(event, ctx);
     });
     api.on("before_reset", async (_event, ctx) => {
       clearMarkerForSession(api, ctx);

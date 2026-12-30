@@ -52,7 +52,7 @@ function fixture(t, statusMessages) {
   });
   register();
   const prompt = () => hooks.before_prompt_build({}, ctx);
-  const finish = (success = true) => hooks.agent_end({ success, runId: ctx.runId }, ctx);
+  const finish = (success = true) => hooks.agent_end?.({ success, runId: ctx.runId }, ctx);
   const turn = async () => { const result = await prompt(); await finish(); return result; };
   return { ctx, state, posted, put, runtime, register, prompt, finish, turn, warnings };
 }
@@ -63,7 +63,8 @@ test("first prompt appends group then chat, deduplicates paths and rereads notes
   assert.deepEqual(Object.keys(first), ["appendSystemContext"]);
   assert.match(first.appendSystemContext, /TEAM[\s\S]*PLAN/);
   assert.equal(first.appendSystemContext.match(/TEAM/g).length, 1);
-  assert.equal(f.posted.length, 0);
+  assert.equal(f.posted.length, 1);
+  assert.equal(f.posted[0].notice.viewVersion, 1);
   await f.finish();
   f.register();
   assert.deepEqual(await f.turn(), first);
@@ -132,10 +133,17 @@ test("Discord threads and Telegram topics keep native mappings even when grouped
   assert.equal(f.state.reads, 0);
 });
 
-test("failed turns do not announce, failed writes retry and stale generations skip", async (t) => {
+test("a stopped turn keeps the loading notice without repeating it on retry", async (t) => {
   const f = fixture(t);
-  await f.prompt(); await f.finish(false);
-  assert.equal(f.posted.length, 0);
+  await f.prompt();
+  assert.equal(f.posted.length, 1);
+  await f.finish(false);
+  await f.turn();
+  assert.equal(f.posted.length, 1);
+});
+
+test("failed writes retry and stale generations skip", async (t) => {
+  const f = fixture(t);
   for (const outcome of ["failed", "skipped", "posted", "posted"]) {
     f.state.outcome = outcome;
     await f.turn();
@@ -144,12 +152,27 @@ test("failed turns do not announce, failed writes retry and stale generations sk
   assert.equal(new Set(f.posted.map((n) => n.idempotencyKey)).size, 1);
 });
 
+test("a stalled notice cannot consume the entire prompt hook timeout", async (t) => {
+  const f = fixture(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  f.runtime.system.postSessionNotice = () => new Promise(() => {});
+  const prompt = f.prompt();
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(2000);
+  assert.match((await prompt).appendSystemContext, /TEAM/);
+  assert.equal(f.warnings.length, 1);
+});
+
 test("notification failures and missing run identifiers do not block prompts", async (t) => {
   const f = fixture(t);
   const capture = f.runtime.system.captureSessionGeneration;
   f.runtime.system.captureSessionGeneration = () => { throw Error("unavailable"); };
   assert.match((await f.turn()).appendSystemContext, /TEAM/);
   f.runtime.system.captureSessionGeneration = capture;
+  const post = f.runtime.system.postSessionNotice;
+  f.runtime.system.postSessionNotice = async () => { throw Error("unavailable"); };
+  assert.match((await f.turn()).appendSystemContext, /TEAM/);
+  f.runtime.system.postSessionNotice = post;
   f.ctx.runId = undefined;
   await f.prompt(); f.ctx.runId = "assigned-later"; await f.finish();
   assert.equal(f.posted.length, 1);

@@ -24,7 +24,7 @@
           "after_message_sent"
         ],
         "default": "after_message_sent",
-        "description": "Show notices after a successful turn in the Control UI or after delivery on Discord and Telegram. Set off for silent loading."
+        "description": "Show notices when notes load in the Control UI or after delivery on Discord and Telegram. Set off for silent loading."
       },
       "loadedMessageTemplate": {
         "type": "string",

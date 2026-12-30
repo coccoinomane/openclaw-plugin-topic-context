@@ -101,7 +101,7 @@ Restart the Gateway after adding the plugin path. Then [connect your first conve
 Set these options under `plugins.entries.topic-context.config`. All are optional.
 
 - `workspaceDir` points to the directory containing `topics/topic-map.json`. By default the plugin uses the active agent’s workspace.
-- `statusMessages` defaults to `after_message_sent`. Discord and Telegram get a notice for each file after the first reply. The Control UI gets one combined notice after a successful turn when the set of attached files changes, including when the last file is removed. Set it to `off` to keep loading notes silently.
+- `statusMessages` defaults to `after_message_sent`. Discord and Telegram get a notice for each file after the first reply. In the Control UI, the plugin posts one combined notice before the model replies whenever the attached files change, including when you remove the last file. The notice stays in the chat if you stop the turn. Set it to `off` to keep loading notes silently.
 - `loadedMessageTemplate` controls the notice text. The default is `📂 Context loaded: "{name}" ({file})`. You can also use `{path}` for the full file path.
 
 **Missing context?** Check that the ID matches the conversation, the map is valid JSON and the agent can read the files. For Telegram groups with topics enabled, use the topic ID, not the group’s chat ID. Topic IDs can repeat across groups, so check the map before reusing a key.
