@@ -1,61 +1,32 @@
 ---
 name: topic-context
-description: Use when connecting, inspecting, or editing OpenClaw topic/channel context: topic markdown files, topic-map.json, Telegram groups/topics, or Discord channels/threads.
+description: Use when someone asks to update a topic MD, add or inspect Telegram or Discord context, link a channel or thread to Markdown, edit topics/topic-map.json, or organize files linked from a topic.
 ---
 
-# Topic Context
+# Topic context
 
-Use this when the user asks to connect, inspect, or update OpenClaw topic/channel context.
+A “topic MD” is a Markdown file that gives the agent lasting context for a conversation. The plugin looks up the conversation ID in `topics/topic-map.json` and loads the mapped files on each turn.
 
-The `topic-context` plugin injects mapped Markdown files into agent turns based on the current Telegram topic or Discord channel/thread.
+## Update a topic MD
 
-## Files
+Find the conversation in the map and read the mapped file before editing. If several files apply, update the one that owns the information. Check which other conversations share it before adding anything specific to one thread. Leave the map unchanged unless the mapping itself needs to change.
 
-- Topic files live under `topics/*.md` and contain the durable context for a theme or conversation area.
-- Mappings live in `topics/topic-map.json`.
-- Shared topic storage is usually `~/.openclaw/topics/`, often symlinked into workspaces as `topics/`.
-- `topics/.state/` stores notice markers; leave it alone unless troubleshooting loaded-context notices.
+Keep the main file short. Put detailed notes in a dedicated folder alongside it. For example, link from `topics/project.md` to `topics/project/deploy.md` with `[Deployment](project/deploy.md)`. Explain when to read the linked file. Follow the link when the task calls for it, and update the details there rather than copying them into the main file. Fix relative links if you move a file.
 
-## Mapping
+**The plugin does not follow Markdown links.** Only map a supporting file if every turn needs its contents.
 
-Map an ID to one file:
+## Add a topic or connect a conversation
 
-```json
-{
-  "123456789": {
-    "name": "Project context",
-    "file": "topics/project.md"
-  }
-}
-```
-
-Map an ID to multiple ordered files:
+1. Get the ID from the conversation metadata. For Telegram, use the forum topic ID or, for a group without topics, the chat ID. For Discord, use the channel ID or thread ID. Threads inherit mapped parent context first, so map the thread only for additional context.
+2. Create or reuse a file such as `topics/project.md`. Keep routing IDs in the map and schedules in the job configuration.
+3. Merge the entry into `topics/topic-map.json`. Use a string key and paths relative to the workspace root.
 
 ```json
 {
-  "987654321": {
-    "name": "Shared context",
-    "files": ["topics/company.md", "topics/project.md"]
-  }
+  "123456789": { "name": "Project", "file": "topics/project.md" }
 }
 ```
 
-Use `file` for one Markdown file and `files` for ordered multiple files.
+For multiple files, replace `file` with `"files": ["topics/team.md", "topics/project.md"]` in loading order. The plugin skips duplicate paths.
 
-## Telegram
-
-The plugin supports Telegram groups and forum topics. For a plain Telegram group, map the chat id. For Telegram forum topics, map the topic id from session keys ending in `:topic:<topicId>`. The chat/group id belongs to routing; the topic map key is the topic id.
-
-## Discord
-
-The plugin supports Discord channels and threads.
-
-- For a Discord channel, map the channel id.
-- For a Discord thread, map the thread id when it needs extra thread-specific context.
-- If a Discord thread belongs to a mapped parent channel, the plugin loads the parent-channel topic first and then the thread-specific topic, deduplicating repeated files.
-
-## Editing guidance
-
-Keep topic Markdown concise, self-contained, and focused on the actual work context.
-
-As a minor hygiene rule, do not put the channel/thread/topic id or delivery details inside the topic Markdown unless the user explicitly asks to document them there. Put channel/thread/topic mappings in `topics/topic-map.json`; put schedules and delivery targets in cron/job configuration.
+Check that the JSON parses and that the mapped files and relative links resolve. Leave `topics/.state/` alone when editing topics.
