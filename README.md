@@ -2,11 +2,15 @@
 
 Topic Context loads the Markdown notes you choose for each custom group or chat in OpenClaw's built-in web UI. You can start a fresh chat with the same agent without having to explain the background all over again.
 
-Say you're planning a road trip and you can't remember when you last took the car in for a service. You know you talked about it with OpenClaw a few months ago, but which chat was it?
-
-If you keep the mileage and service history in a note linked to your **Car** group, you can open any chat in that group and ask **“Is the car due for a service?”**
+Say you're planning a road trip and can't remember when you last took the car in for a service. You talked about it with OpenClaw months ago, but which chat was it? Instead of tracking it down, open a new chat in **Car** and ask **“Is the car due for a service?”**
 
 ![The Chats sidebar shows Car and Family. OpenClaw loads topics/car.md and tells you the car is 500 km overdue for a service.](docs/car.svg)
+
+## Why use topic notes instead of relying on memory alone?
+
+- **You choose what OpenClaw already knows.** Topic Context loads your notes with every message. Even in a brand-new chat in **Car**, OpenClaw has the mileage and service interval without having to search old conversations.
+- **You can update one note from different chats.** After the service, ask OpenClaw to record the date and mileage in the group's Markdown file. In a separate chat about winter tires, ask it to add the tire size to the same file.
+- **Everyone knows where to ask.** Whether your team shares a Discord server or an OpenClaw instance, you can all ask “When is the draft due?” in the client's channel or group. OpenClaw has the same up-to-date brief no matter who asks.
 
 ## Try it in a new chat
 
@@ -24,7 +28,7 @@ Now open a **second chat** in Car and ask **“Is the car due for a service?”*
 
 Change the mileage in the note to 61,000 km and ask again. This time you're **1,000 km overdue**. You could follow up with “Draft a message to my usual garage to book a slot next week.”
 
-The plugin rereads the file on every turn, so there's no need to restart OpenClaw. It doesn't save details from your chats automatically. After the service, ask OpenClaw to record the new service date and mileage in the note.
+You don't need to restart OpenClaw. The plugin doesn't save details from chats automatically, so tell OpenClaw what to add to the note.
 
 ## How to organize your chats
 
