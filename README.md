@@ -1,139 +1,97 @@
-# OpenClaw Topic Context Plugin
+# Topic Context for OpenClaw
 
-Automatically provide context to OpenClaw that is specific to the current Telegram topic or Discord channel that you are writing in. The plugin is most useful when one OpenClaw agent serves many Telegram topics or Discord channels/threads and each conversation needs a small, durable context file loaded automatically.
+Topic Context lets you give each Discord channel or topic in a Telegram group its own set of notes. The same OpenClaw agent can help you plan a family trip or prepare for a client meeting without you having to explain the background every time you switch conversations.
 
-## Features
+In `#car`, for example, you could ask **“Check whether my car is due for a service. If it is, book a Friday morning appointment with my usual mechanic.”** OpenClaw gets the mileage, service history and garage details from your notes. With access to your calendar and email, it can find a free morning and contact the garage.
 
-- Loads per-topic/per-channel Markdown context into the agent system prompt via `before_prompt_build`.
-- Supports Telegram forum topics.
-- Supports Discord channels and threads.
-- For Discord threads, loads parent-channel context first and thread-specific context second when both are mapped.
-- Supports one file (`file`) or ordered multiple files (`files`) per topic map entry.
-- Sends optional status notices with direct Telegram/Discord APIs after the normal outbound message is sent, keeping notices out of the agent transcript.
+## How to organize your conversations
+
+You might set up a Discord server with `#family`, `#work`, `#cycling` and `#car`. In `#cycling`, a request for a Sunday route can take into account where you live, how far you usually ride and which roads you avoid.
+
+On Telegram, enable topics in a group and give each recurring subject its own space. Your *Weekend plans* notes might include the kids’ ages and how far you’re willing to drive for a day out.
+
+If you work with several clients, give each one a channel or topic. Ask **“Can you draft the Friday update?”** in any of them and OpenClaw has the right contacts, deadlines and decisions for that client.
+
+## Try it with one conversation
+
+The plugin reads the Markdown files you choose on every message, even in a fresh session. It doesn’t build them from chat history. In a shared conversation, include only details you’re comfortable sharing with everyone there.
+
+Once you’ve [installed the plugin](#installation), you can ask OpenClaw to set things up using the bundled [topic-context skill](skills/topic-context/SKILL.md):
+
+> Connect this channel to a new car note. My last service was at 45,000 km. I book a service every 15,000 km and the car is now at 60,500 km. My usual garage is Oak Street Motors.
+
+If you prefer to set it up yourself, create `topics/car.md` in your agent’s workspace:
+
+```markdown
+# Car
+
+Last service at 45,000 km. Service interval of 15,000 km.
+Current mileage is 60,500 km. I prefer Friday mornings.
+My garage is Oak Street Motors (service@example.com).
+```
+
+Create `topics/topic-map.json` or add an entry to your existing map. Replace the example ID with your Discord channel ID or your Telegram forum topic ID. Keep the quotes around the ID.
+
+```json
+{
+  "123456789012345678": { "name": "Car", "file": "topics/car.md" }
+}
+```
+
+Ask “How far past my service interval am I?” in that conversation. The answer should be **500 km**. Change the mileage in the note to 61,000 km and ask again. OpenClaw should now say **1,000 km**. You don’t need to restart the Gateway.
+
+## Use the same report format for different clients
+
+Suppose you send a short report every Friday. Put your usual format in `topics/weekly-update.md` and the latest Acme decisions in `topics/acme.md`. To use both in Telegram topic `42`, add this entry to your map:
+
+```json
+{
+  "42": {
+    "name": "Acme",
+    "files": ["topics/weekly-update.md", "topics/acme.md"]
+  }
+}
+```
+
+For the next client, reuse the report format and point the second file at that client’s notes. If you change the format, edit the shared file and both clients’ next reports will use it.
+
+Use `file` for one note or `files` for several, in reading order. Relative paths start at the workspace root. Keep longer material in a folder such as `topics/acme/` and link to it from the main note. The plugin only loads mapped files automatically. It leaves unmapped conversations alone.
 
 ## Installation
 
-Copy this directory somewhere OpenClaw can load plugins from, then add the path to your OpenClaw config:
+Start with an OpenClaw agent that already answers in Discord or Telegram. Clone the plugin on the machine running the Gateway:
+
+```bash
+git clone https://github.com/coccoinomane/openclaw-plugin-topic-context.git
+```
+
+Merge the following into your OpenClaw configuration. Use the absolute path to the checkout and keep any existing plugin paths and entries.
 
 ```json
 {
   "plugins": {
-    "load": {
-      "paths": [
-        "/path/to/openclaw-plugin-topic-context"
-      ]
-    },
-    "entries": {
-      "topic-context": {
-        "enabled": true,
-        "config": {
-          "statusMessages": "after_message_sent"
-        }
-      }
-    }
+    "load": { "paths": ["/path/to/openclaw-plugin-topic-context"] },
+    "entries": { "topic-context": { "enabled": true } }
   }
 }
 ```
 
-Restart OpenClaw after adding a new plugin path.
+Restart the Gateway after adding the plugin path. Then [connect your first conversation](#try-it-with-one-conversation).
 
-## Configuration
+## Settings and troubleshooting
 
-Plugin config lives under `plugins.entries.topic-context.config`.
+Set these options under `plugins.entries.topic-context.config`. All are optional.
 
-```json
-{
-  "statusMessages": "after_message_sent",
-  "loadedMessageTemplate": "📂 Context loaded: \"{name}\" ({file})",
-  "workspaceDir": "/path/to/openclaw/workspace"
-}
-```
+- `workspaceDir` points to the directory containing `topics/topic-map.json`. By default the plugin uses the active agent’s workspace.
+- `statusMessages` defaults to `after_message_sent`. A new session gets a notice for each file after the first reply. Set it to `off` to keep loading notes silently.
+- `loadedMessageTemplate` controls the notice text. The default is `📂 Context loaded: "{name}" ({file})`. You can also use `{path}` for the full file path.
 
-Options:
+**Missing context?** Check that the ID matches the conversation, the map is valid JSON and the agent can read the files. For Telegram groups with topics enabled, use the topic ID, not the group’s chat ID. Topic IDs can repeat across groups, so check the map before reusing a key.
 
-- `workspaceDir` optional string. Directory containing `topics/topic-map.json`. Defaults to the active agent workspace when available, then `~/.openclaw/workspace`.
-- `statusMessages` optional string:
-  - `after_message_sent` default. Send feedback notices after the normal outbound reply is sent.
-  - `off`. Do not send feedback notices.
-- `loadedMessageTemplate` optional string. Template for successful context-load notices.
-  - Default: `📂 Context loaded: "{name}" ({file})`
-  - Placeholders: `{name}`, `{file}`, `{path}`
+**Missing notice?** The plugin reads the files on every turn but doesn’t repeat the notice every time. Check that notices are enabled and the bot can post in the conversation. The plugin sends notices directly through the provider API so they stay out of the agent’s transcript.
 
-All default messages are in English. Override `loadedMessageTemplate` if you want localized feedback, for example:
-
-```json
-{
-  "loadedMessageTemplate": "📂 Contesto caricato: \"{name}\" ({file})"
-}
-```
-
-## Topic map
-
-Create `topics/topic-map.json` in the workspace.
-
-```json
-{
-  "5": {
-    "name": "Product",
-    "file": "topics/product.md"
-  },
-  "10": {
-    "name": "Engineering",
-    "files": [
-      "topics/company.md",
-      "topics/engineering.md"
-    ]
-  },
-  "1482791553054277662": {
-    "name": "Discord channel",
-    "file": "topics/discord-channel.md"
-  }
-}
-```
-
-Keys can be:
-
-- Telegram topic ids or chat ids for plain Telegram groups.
-- Discord channel ids.
-- Discord thread ids.
-
-Entries:
-
-- `name` optional display name used in feedback notices.
-- `file` single context file path, relative to `workspaceDir` unless absolute.
-- `files` ordered list of context files.
-
-Topics/channels not present in the map are ignored silently.
-
-## Discord thread behavior
-
-For Discord threads the plugin tries to load both:
-
-1. the parent channel mapping;
-2. the thread mapping, if present and not identical.
-
-Parent resolution tries:
-
-- old-style session keys that include both parent and thread ids;
-- Discord API `GET /channels/{threadId}` to read `parent_id`.
-
-If only the parent channel is mapped, that mapping is reused for fresh thread sessions.
-
-## Status notice markers
-
-Feedback notices are shown only when a session/topic is considered new.
-
-The plugin stores markers in:
-
-```text
-topics/.state/topic-<id>-session.txt
-```
-
-For Discord threads, the marker is sticky per thread/topic to avoid repeated notices when runtime session ids churn. `/new` and `/reset` clear the marker for the current topic via `before_reset`.
-
-## Provider credentials
-
-The plugin sends feedback notices directly through provider APIs.
+<details>
+<summary>Bot credentials for notices</summary>
 
 ### Discord
 
@@ -147,7 +105,7 @@ Token lookup order:
 6. `channels.discord.tokenFile`
 7. `DISCORD_BOT_TOKEN`
 
-The Discord bot needs permission to post messages in the target channel/thread.
+The Discord bot needs permission to post messages in the target channel.
 
 ### Telegram
 
@@ -162,37 +120,12 @@ Token lookup order:
 
 The plugin respects `channels.telegram.accounts[accountId].apiRoot` or `channels.telegram.apiRoot` when configured.
 
-## Troubleshooting
+</details>
 
-- Context is not injected:
-  - Check that `topics/topic-map.json` exists in the resolved workspace directory.
-  - Check that the current Discord/Telegram id is mapped.
-  - Check that mapped files exist and are readable.
-- Context is injected but no notice appears:
-  - Ensure `statusMessages` is not `off`.
-  - Ensure the bot token is available to the gateway process.
-  - Ensure the bot can post in the Discord channel/thread or Telegram topic.
-  - Remember notices appear only for new sessions/topics unless `/new` or `/reset` clears the marker.
-- Discord thread inherits no parent context:
-  - Ensure the Discord bot token is configured so the plugin can call `GET /channels/{threadId}`.
-  - Alternatively map the thread id directly.
-
-## Why status notices are deferred
-
-The old hook-style approach sent feedback during bootstrap. On Discord threads this could modify delivery/session state while the first prompt was still being built, causing races such as session-file-change errors.
-
-This plugin separates the two phases:
-
-1. `before_prompt_build` injects context only.
-2. `message_sent` sends feedback notices directly through the provider API after the normal reply has left the transcript-critical path.
-
-Because notices are sent by the plugin runtime rather than by the agent through the `message` tool, they do not become assistant turns in the transcript.
-
-## Development checks
+## Development
 
 ```bash
 node --check index.js
 python3 -m json.tool openclaw.plugin.json >/dev/null
+node --test
 ```
-
-For integration testing, create a temporary workspace with `topics/topic-map.json`, load the plugin, trigger `before_prompt_build`, then trigger `message_sent` with a Discord or Telegram target.

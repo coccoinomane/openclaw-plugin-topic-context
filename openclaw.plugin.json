@@ -2,7 +2,7 @@
   "id": "topic-context",
   "name": "Topic Context",
   "description": "Loads mapped topic/channel context files into agent turns and defers status notices until after the turn.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "activation": {
     "onStartup": true
   },
