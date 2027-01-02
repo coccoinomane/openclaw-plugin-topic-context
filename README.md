@@ -34,6 +34,8 @@ You don't need to restart OpenClaw. The plugin doesn't save details from chats a
 
 In a **Family** group, you might keep the kids' ages and how far you're willing to drive for a day out. Attach a holiday itinerary to just one chat so it doesn't come up every time you ask for weekend ideas.
 
+Nested Control UI chats use the nearest custom group in their sidebar ancestry. They load their own chat notes after the group notes. Notes attached only to a parent chat stay with that chat.
+
 If you work with several clients, give each one a group. Ask **“Can you draft the Friday update?”** in any of them and OpenClaw can use that client's deadlines and decisions. You can share a report template across groups while keeping a separate brief for each client.
 
 ## Use the same notes on Discord and Telegram

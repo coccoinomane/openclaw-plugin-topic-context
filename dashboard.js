@@ -7,15 +7,30 @@ export function isDashboard(sessionKey) {
   return /^agent:[^:]+:dashboard:[^:]+$/.test(sessionKey);
 }
 
+async function dashboardGroup(api, ctx) {
+  const agentId = extractAgentId(ctx.sessionKey);
+  const seen = new Set();
+  let key = ctx.sessionKey;
+  while (typeof key === "string" && isDashboard(key) && extractAgentId(key) === agentId && !seen.has(key) && seen.size < 128) {
+    seen.add(key);
+    const { entry, source } = await sessionEntryReader.read({
+      cfg: api.config, sessionKey: key, host: api.runtime?.agent?.session,
+      // The hook's entry describes the current chat, never an ancestor.
+      ctx: key === ctx.sessionKey ? ctx : { agentId },
+    });
+    if (source.endsWith("error")) api.logger.warn("topic-context: could not read custom group");
+    const group = typeof entry?.category === "string" ? entry.category.trim() : "";
+    if (group || !entry || entry.sidebarRoot || entry.sidebarParentHidden) return group;
+    key = entry.$sidebarParentKey ?? entry.sidebarParentKey ?? entry.parentSessionKey;
+  }
+  return "";
+}
+
 export async function dashboardEntries(api, ctx, map) {
   const { sessionKey } = ctx;
   const entries = [];
   if (Object.keys(map).some((key) => key.startsWith("custom-group:"))) {
-    const { entry, source } = await sessionEntryReader.read({
-      cfg: api.config, sessionKey, ctx, host: api.runtime?.agent?.session,
-    });
-    if (source.endsWith("error")) api.logger.warn("topic-context: could not read custom group");
-    const group = typeof entry?.category === "string" ? entry.category.trim() : "";
+    const group = await dashboardGroup(api, ctx);
     if (group && map["custom-group:" + group]) {
       entries.push({ name: group, ...map["custom-group:" + group] });
     }
